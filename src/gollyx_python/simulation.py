@@ -17,6 +17,26 @@ from typing import Optional, Callable, List
 
 from .toroidal import ToroidalGOL
 from .star import StarGOL
+from .hex import HexGOL
+
+# Cups named by word whose engine is not set by the name's prefix
+NAMED_CUP_ENGINES = {
+    "hex": HexGOL,
+}
+
+
+def get_cup_engine(cup: str):
+    """
+    Returns:
+        class: HexGOL, StarGOL or ToroidalGOL for the cup: a named cup's listed engine, StarGOL
+            for a "star" prefix, ToroidalGOL otherwise.
+    """
+    cup_lower = cup.lower()
+    if cup_lower in NAMED_CUP_ENGINES:
+        return NAMED_CUP_ENGINES[cup_lower]
+    if cup_lower.startswith("star"):
+        return StarGOL
+    return ToroidalGOL
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +53,7 @@ def run_simulation(
     fixed_ngenerations: int = 0,
     min_generations: int = 1000,
     max_generations: int = 25000,
-    maxdim: int = 280,
+    maxdim: Optional[int] = None,
     timeout_seconds: int = 3600,
     max_attempts: int = 10,
     initial_conditions_b1: str = "[]",
@@ -56,18 +76,19 @@ def run_simulation(
         initial_conditions_2: JSON string of team 2 live cells (same format).
         rows: Number of rows in the game board.
         columns: Number of columns in the game board.
-        cup: Cup type - determines GOL variant. Cups with a "star" prefix
-            (e.g., "star-vi") use StarGOL; plain roman numerals (e.g., "vii")
-            use ToroidalGOL.
+        cup: Cup type - determines GOL variant through get_cup_engine(): "hex" uses
+            HexGOL, cups with a "star" prefix (e.g., "star-vi") use StarGOL, and plain
+            roman numerals (e.g., "vii") use ToroidalGOL.
         rule_b: Birth rule (list of neighbor counts that cause birth).
         rule_s: Survival rule (list of neighbor counts that allow survival).
-        rule_c: Generations rule (only for 'star' cup) - dead cells wait this
-            many generations before they can be reborn.
+        rule_c: Generations rule (StarGOL and HexGOL cups) - number of cell states;
+            dead cells wait rule_c - 2 generations before they can be reborn.
         fixed_ngenerations: If > 0, stop after this many generations.
         min_generations: Minimum generations before checking for victor.
         max_generations: Maximum generations before giving up on the simulation.
         maxdim: Length in generations of the moving-average window used to detect a
-            stable game; a shutout before this many generations is a tie.
+            stable game; a shutout before this many generations is a tie. None uses the
+            engine's default (240 for HexGOL, 280 otherwise).
         timeout_seconds: Maximum wall-clock time for simulation.
         max_attempts: Number of retry attempts for ties (only first attempt used
             since we don't have access to new map realizations - caller should
@@ -97,20 +118,15 @@ def run_simulation(
         else:
             logger.info(message)
 
-    # Determine GOL variant from cup type:
-    # - Peninsula union cups have a "star-" prefix (e.g., "star-vi", "star-xxi")
-    #   and use StarGOL (Generations rule variant)
-    # - Golly union cups are plain roman numerals (e.g., "vi", "vii", "xxi")
-    #   and use ToroidalGOL (standard two-color variant)
-    cup_lower = cup.lower()
-    is_star = cup_lower.startswith("star")
+    engine = get_cup_engine(cup)
+    uses_states = issubclass(engine, StarGOL)
+    window = {} if maxdim is None else {"maxdim": maxdim}
 
-    # Create GOL instance based on cup type
-    # Both ToroidalGOL and StarGOL accept JSON strings directly
-    if is_star:
+    # Every engine accepts JSON strings directly
+    if uses_states:
         if rule_c is None:
-            raise ValueError("rule_c is required for star cup")
-        gol = StarGOL(
+            raise ValueError(f"rule_c is required for cup {cup}")
+        gol = engine(
             s1=initial_conditions_1,
             s2=initial_conditions_2,
             rows=rows,
@@ -122,10 +138,9 @@ def run_simulation(
             b2=initial_conditions_b2,
             c1=initial_conditions_c1,
             c2=initial_conditions_c2,
-            maxdim=maxdim,
+            **window,
         )
     else:
-        # Cup II and VI use ToroidalGOL
         gol = ToroidalGOL(
             initial_conditions_1,
             initial_conditions_2,
@@ -133,7 +148,7 @@ def run_simulation(
             columns,
             rule_b,
             rule_s,
-            maxdim=maxdim,
+            **window,
         )
 
     start = time.time()
@@ -174,7 +189,7 @@ def run_simulation(
     live_counts = gol.get_live_counts()
 
     # Extract scores based on cup type
-    if is_star:
+    if uses_states:
         team1_score = live_counts["liveCellsColors"][0]
         team2_score = live_counts["liveCellsColors"][1]
     else:
