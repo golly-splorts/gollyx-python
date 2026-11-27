@@ -6,6 +6,7 @@ import json
 from collections import deque
 from .toroidal import ToroidalGOL as ToroidalGOLImpl
 from .star import StarGOL as StarGOLImpl
+from .hex import HexGOL as HexGOLImpl
 
 class BaseGOL:
     """
@@ -276,3 +277,29 @@ class StarGOL(BaseGOL):
                 # Tie or invalid win
                 raise Exception("Game ended in a tie or invalid win state.")
         return None
+
+
+class HexGOL(StarGOL):
+    """
+    Public API for the Hex Game of Life (Generations on a hexagonal torus with an even row count).
+    """
+
+    def create_life(self):
+        rule_b_list = [int(d) for d in self.rules['birth']]
+        rule_s_list = [int(d) for d in self.rules['survival']]
+        rule_c_val = self.rules['dead_wait'] + 2
+
+        self.life = HexGOLImpl(
+            s1=self.ic1,
+            s2=self.ic2,
+            rows=self.rows,
+            columns=self.columns,
+            rule_b=rule_b_list,
+            rule_s=rule_s_list,
+            rule_c=rule_c_val,
+            periodic=self.periodic,
+            b1=self.ic_b1,
+            b2=self.ic_b2,
+            c1=self.ic_c1,
+            c2=self.ic_c2,
+        )
