@@ -1,3 +1,9 @@
+Version 814.0:
+
+* HexGOL: the Star Wars family of rules on an odd-r hexagonal torus, tested against hex_life.js
+* run_simulation picks the engine by cup name (the Hex Cup uses HexGOL); maxdim defaults to the engine's own window
+* StarGOL builds its neighbor table in a method that subclasses override
+
 Version 812.0:
 
 * Faster StarGOL kernel (flat neighbor table, packed neighbor counts, per-color cell lists), about 120x faster on PyPy and 25x on CPython; results identical to 807.0

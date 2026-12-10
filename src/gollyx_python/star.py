@@ -106,8 +106,19 @@ class StarGOL(object):
         self.sz = sz
         self.total_area = columns * rows
 
-        # Flat neighbor table: 8 neighbors per cell, NW N NE W E SW S SE
-        nt = array('l', [0] * (sz * 8))
+        self._nt = self._build_neighbor_table(rows, columns)
+
+        self._combo_buf = array('l', [0] * sz)
+        self._dirty = array('l', [0] * sz)
+
+        self.set_pattern(s1, s2, b1, b2, c1, c2)
+
+    def _build_neighbor_table(self, rows, columns):
+        """
+        Returns:
+            array: flat neighbor table, 8 neighbors per cell (NW N NE W E SW S SE), wrapping at the edges.
+        """
+        nt = array('l', [0] * (rows * columns * 8))
         for y in range(rows):
             ym1 = ((y - 1) % rows) * columns
             yy = y * columns
@@ -124,12 +135,7 @@ class StarGOL(object):
                 nt[base + 5] = yp1 + xm1
                 nt[base + 6] = yp1 + x
                 nt[base + 7] = yp1 + xp1
-        self._nt = nt
-
-        self._combo_buf = array('l', [0] * sz)
-        self._dirty = array('l', [0] * sz)
-
-        self.set_pattern(s1, s2, b1, b2, c1, c2)
+        return nt
 
     @property
     def periodic(self):
